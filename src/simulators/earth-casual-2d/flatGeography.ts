@@ -2,16 +2,17 @@ import * as THREE from "three";
 import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
 import { LineMaterial } from "three/addons/lines/LineMaterial.js";
-import { decodeSurface, fetchAsset, mergeSurfaces, type loadGeography, type SurfaceData } from "../earth3d-casual/geography";
+import { fetchAsset, mergeSurfaces, type loadGeography, type SurfaceData } from "../earth3d-casual/geography";
 import { CASUAL_DETAIL_ZOOM } from "../earth-casual/settings";
-import { seesWorld, tileShift, worldShifts, type FlatView } from "./projection";
+import { seesWorld, tileShift, WORLD_SIZE, worldShifts, type FlatView } from "./projection";
+import { decodeMercatorSurface } from "./mercatorSurface";
 
 export function createFlatGeography(
   scene: THREE.Scene,
   { regions, overview }: Awaited<ReturnType<typeof loadGeography>>,
   invalidate: () => void,
 ) {
-  const oceanGeometry = new THREE.PlaneGeometry(360, 180);
+  const oceanGeometry = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE);
   const oceanMaterial = new THREE.MeshBasicMaterial({ color: "#111b2e" });
   const oceans = worldShifts.map((offset) => {
     const ocean = new THREE.Mesh(oceanGeometry, oceanMaterial);
@@ -54,7 +55,7 @@ export function createFlatGeography(
   }
 
   const base = new Map(regions.filter((r) => r.length > 0)
-    .map((r) => [r.id, decodeSurface(overview, r.offset, "flat")]));
+    .map((r) => [r.id, decodeMercatorSurface(overview, r.offset)]));
   const world = makeLayer(mergeSurfaces([...base.values()]), worldShifts);
 
   function requestTile(id: string) {
@@ -64,7 +65,7 @@ export function createFlatGeography(
       .then((response) => response.arrayBuffer())
       .then((buffer) => {
         if (controller.signal.aborted) return;
-        const layer = makeLayer(decodeSurface(buffer, 0, "flat"), [0]);
+        const layer = makeLayer(decodeMercatorSurface(buffer), [0]);
         layer.copies[0].visible = false;
         detailed.set(id, layer);
         invalidate();

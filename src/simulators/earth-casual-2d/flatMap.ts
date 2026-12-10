@@ -9,11 +9,11 @@ import { CASUAL_KOREA_FOCUS, CASUAL_MAX_ZOOM, CASUAL_REGION_ZOOM } from "../eart
 import { createFlatGeography } from "./flatGeography";
 import { createFlatLights } from "./flatLights";
 import { createFlatPoints } from "./flatPoints";
-import { flatView, longitudeNear, mapScale, tileShift } from "./projection";
+import { flatView, longitudeNear, mapScale, mercatorLatitude, mercatorNorthing, tileShift, WORLD_HALF, worldCenterNorthing } from "./projection";
 
-interface MapCoordinate { longitude: number; latitude: number }
+interface ProjectedCoordinate { longitude: number; northing: number }
 interface Pointer { x: number; y: number }
-interface ZoomAnchor extends MapCoordinate, Pointer {}
+interface ZoomAnchor extends ProjectedCoordinate, Pointer {}
 
 export function createFlatMap(
   stage: HTMLElement,
@@ -30,7 +30,7 @@ export function createFlatMap(
   canvas.setAttribute("aria-label", "도시를 선택할 수 있는 2D 야간 세계지도");
   stage.prepend(canvas);
   const scene = new THREE.Scene();
-  const camera = new THREE.OrthographicCamera(-180, 180, 90, -90, 0.1, 8);
+  const camera = new THREE.OrthographicCamera(-WORLD_HALF, WORLD_HALF, WORLD_HALF, -WORLD_HALF, 0.1, 8);
   const geography = createFlatGeography(scene, data, invalidate);
   const cityPoints = createFlatPoints(scene, cityIndex.points, pointData);
   const catalog = createCityCatalog(cityIndex, invalidate);
@@ -44,10 +44,10 @@ export function createFlatMap(
   let height = 1;
   let zoom = 1;
   let targetZoom = 1;
-  let latitude = 0;
+  let northing = 0;
   let longitude = 0;
-  let view = flatView(longitude, latitude, width, height, zoom);
-  let destination: MapCoordinate | undefined;
+  let view = flatView(longitude, northing, width, height, zoom, cityPoints.bounds);
+  let destination: ProjectedCoordinate | undefined;
   let anchor: ZoomAnchor | undefined;
   let detail: string[] = [];
   let frame = 0;
@@ -63,9 +63,11 @@ export function createFlatMap(
     function add(city: City, strength: number) {
       if (!isCityLevelVisible(city.level, level)) return;
       const cityLongitude = longitudeNear(city.longitude, view.longitude);
+      const cityNorthing = mercatorNorthing(city.latitude);
+      if (cityLongitude < view.left || cityLongitude > view.right
+        || cityNorthing < view.bottom || cityNorthing > view.top) return;
       const x = width / 2 + (cityLongitude - view.longitude) * view.scale;
-      const y = height / 2 - (city.latitude - view.latitude) * view.scale;
-      if (x < 0 || x > width || y < 0 || y > height) return;
+      const y = height / 2 - (cityNorthing - view.northing) * view.scale;
       visibleCities.push({ city, x, y, strength });
     }
 
@@ -85,28 +87,28 @@ export function createFlatMap(
     const zooming = Math.abs(zoom - targetZoom) > 0.015;
     zoom = zooming ? zoom + (targetZoom - zoom) * amount : targetZoom;
     if (anchor) {
-      const scale = mapScale(width, height, zoom);
+      const scale = mapScale(width, height, zoom, cityPoints.bounds);
       longitude = anchor.longitude - (anchor.x - width / 2) / scale;
-      latitude = anchor.latitude + (anchor.y - height / 2) / scale;
+      northing = anchor.northing + (anchor.y - height / 2) / scale;
       if (!zooming) anchor = undefined;
     } else if (destination) {
       const dx = longitudeNear(destination.longitude, longitude) - longitude;
-      const dy = destination.latitude - latitude;
+      const dy = destination.northing - northing;
       if (Math.abs(dx) + Math.abs(dy) < 0.025) {
-        ({ longitude, latitude } = destination);
+        ({ longitude, northing } = destination);
         destination = undefined;
       } else {
         longitude += dx * amount;
-        latitude += dy * amount;
+        northing += dy * amount;
       }
     }
-    view = flatView(longitude, latitude, width, height, zoom);
-    ({ longitude, latitude } = view);
-    camera.position.set(longitude, latitude, 4);
+    view = flatView(longitude, northing, width, height, zoom, cityPoints.bounds);
+    ({ longitude, northing } = view);
+    camera.position.set(longitude, northing, 4);
     camera.left = view.left - longitude;
     camera.right = view.right - longitude;
-    camera.bottom = view.bottom - latitude;
-    camera.top = view.top - latitude;
+    camera.bottom = view.bottom - northing;
+    camera.top = view.top - northing;
     camera.updateProjectionMatrix();
 
     detail = geography.update(view, zoom);
@@ -115,6 +117,7 @@ export function createFlatMap(
     projectCities();
     lights.showCities(connections.selected, connections.lit);
     onDetailError(geography.hasFailedDetail() || catalog.hasFailedDetail());
+    renderer.setViewport((width - view.mapWidth) / 2, 0, view.mapWidth, height);
     renderer.render(scene, camera);
     previousFrame = zooming || destination || flying ? now : 0;
     if (previousFrame) invalidate();
@@ -127,6 +130,7 @@ export function createFlatMap(
   function resize() {
     width = Math.max(1, canvas.clientWidth);
     height = Math.max(1, canvas.clientHeight);
+    if (zoom === 1 && targetZoom === 1) northing = worldCenterNorthing(width, height, cityPoints.bounds);
     const ratio = Math.min(devicePixelRatio || 1, matchMedia("(pointer: coarse)").matches ? 1.75 : 2);
     renderer.setPixelRatio(ratio);
     renderer.setSize(width, height, false);
@@ -144,7 +148,7 @@ export function createFlatMap(
   function mapCoordinate({ x, y }: Pointer) {
     return {
       longitude: view.longitude + (x - width / 2) / view.scale,
-      latitude: view.latitude - (y - height / 2) / view.scale,
+      northing: view.northing - (y - height / 2) / view.scale,
     };
   }
 
@@ -166,7 +170,7 @@ export function createFlatMap(
   let start: Pointer | undefined;
   let moved = false;
   let tappedLabel: City | undefined;
-  let pinch: { distance: number; fixed: MapCoordinate } | undefined;
+  let pinch: { distance: number; fixed: ProjectedCoordinate } | undefined;
 
   function midpoint() {
     const [a, b] = pointers.values();
@@ -211,7 +215,7 @@ export function createFlatMap(
     moved = true;
     anchor = undefined;
     longitude = longitudeNear(longitude - (current.x - previous.x) / view.scale, 0);
-    latitude += (current.y - previous.y) / view.scale;
+    northing += (current.y - previous.y) / view.scale;
     invalidate();
   }
 
@@ -246,7 +250,7 @@ export function createFlatMap(
   canvas.addEventListener("webglcontextlost", contextLost);
   resize();
 
-  function goTo(coordinate: MapCoordinate, target: number) {
+  function goTo(coordinate: ProjectedCoordinate, target: number) {
     destination = coordinate;
     anchor = undefined;
     setZoom(target);
@@ -254,14 +258,16 @@ export function createFlatMap(
 
   return {
     zoomBy(multiplier: number) { setZoom(targetZoom * multiplier); },
-    showRegion() { goTo(CASUAL_KOREA_FOCUS, CASUAL_REGION_ZOOM); },
-    showWorld() { goTo({ longitude: 0, latitude: 0 }, 1); },
+    showRegion() {
+      goTo({ longitude: CASUAL_KOREA_FOCUS.longitude, northing: mercatorNorthing(CASUAL_KOREA_FOCUS.latitude) }, CASUAL_REGION_ZOOM);
+    },
+    showWorld() { goTo({ longitude: 0, northing: worldCenterNorthing(width, height, cityPoints.bounds) }, 1); },
     retryDetail() {
       geography.retryDetail();
       catalog.retryDetail();
     },
     readState: () => ({
-      zoom, latitude, longitude, scale: view.scale, detail,
+      zoom, latitude: mercatorLatitude(northing), longitude, scale: view.scale, detail,
       ...connections.readState(), ...cityPoints.readState(),
       drawCalls: renderer.info.render.calls,
       cityLevel: cityLevelAtZoom(zoom),

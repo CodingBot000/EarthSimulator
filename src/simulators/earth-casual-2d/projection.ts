@@ -1,9 +1,28 @@
+const radians = Math.PI / 180;
+export const WORLD_HALF = 180;
+export const WORLD_SIZE = WORLD_HALF * 2;
+export const MERCATOR_LATITUDE_LIMIT = Math.atan(Math.sinh(Math.PI)) / radians;
+const worldPadding = 4;
+
+export interface NorthingBounds { bottom: number; top: number }
+
+export function mercatorNorthing(latitude: number) {
+  if (latitude >= MERCATOR_LATITUDE_LIMIT) return WORLD_HALF;
+  if (latitude <= -MERCATOR_LATITUDE_LIMIT) return -WORLD_HALF;
+  return Math.asinh(Math.tan(latitude * radians)) / radians;
+}
+
+export function mercatorLatitude(northing: number) {
+  return Math.atan(Math.sinh(northing * radians)) / radians;
+}
+
 export interface FlatView {
   longitude: number;
-  latitude: number;
+  northing: number;
   scale: number;
   width: number;
   height: number;
+  mapWidth: number;
   left: number;
   right: number;
   bottom: number;
@@ -11,42 +30,53 @@ export interface FlatView {
 }
 
 export const longitudeNear = (longitude: number, reference: number) =>
-  reference + ((longitude - reference + 180) % 360 + 360) % 360 - 180;
+  reference + ((longitude - reference + WORLD_HALF) % WORLD_SIZE + WORLD_SIZE) % WORLD_SIZE - WORLD_HALF;
 
-export function mapScale(width: number, height: number, zoom: number) {
-  const worldScale = Math.min(width / 360, height / 180);
-  // Fit the whole world at 1x, then approach the globe's regional scale.
-  const globeScale = height * Math.min(1, width / height * 1.23) * Math.PI / 180
-    / (2 * Math.tan(20 * Math.PI / 180) * 2.5);
+export function mapScale(width: number, height: number, zoom: number, cities: NorthingBounds) {
+  const worldHeight = Math.min(WORLD_SIZE, cities.top - cities.bottom + worldPadding * 2);
+  const worldScale = Math.min(width / WORLD_SIZE, height / worldHeight);
+  // Fit the populated world at 1x and keep the globe's regional longitude scale.
+  const globeScale = height * Math.min(1, width / height * 1.23) * radians
+    / (2 * Math.tan(20 * radians) * 2.5);
   const blend = Math.min(1, (zoom - 1) / 5);
   return zoom * (worldScale + (globeScale - worldScale) * blend * blend * (3 - 2 * blend));
 }
 
-export function flatView(longitude: number, latitude: number, width: number, height: number, zoom: number): FlatView {
-  const scale = mapScale(width, height, zoom);
-  const halfWidth = width / (2 * scale);
+export function worldCenterNorthing(width: number, height: number, cities: NorthingBounds) {
+  const halfHeight = height / (2 * mapScale(width, height, 1, cities));
+  return Math.max(cities.top + worldPadding - halfHeight, Math.min(0, cities.bottom - worldPadding + halfHeight));
+}
+
+export function flatView(
+  longitude: number, northing: number, width: number, height: number, zoom: number, cities: NorthingBounds,
+): FlatView {
+  const scale = mapScale(width, height, zoom, cities);
+  const mapWidth = Math.min(width, WORLD_SIZE * scale);
+  const halfWidth = mapWidth / (2 * scale);
   const halfHeight = height / (2 * scale);
-  const latitudeLimit = Math.max(0, 90 - halfHeight);
-  latitude = Math.max(-latitudeLimit, Math.min(latitudeLimit, latitude));
+  const northingLimit = Math.max(0, WORLD_HALF - halfHeight);
+  northing = Math.max(-northingLimit, Math.min(northingLimit, northing));
   longitude = longitudeNear(longitude, 0);
   return {
-    longitude, latitude, scale, width, height,
+    longitude, northing, scale, width, height, mapWidth,
     left: longitude - halfWidth, right: longitude + halfWidth,
-    bottom: latitude - halfHeight, top: latitude + halfHeight,
+    bottom: northing - halfHeight, top: northing + halfHeight,
   };
 }
 
 export function tileShift(view: FlatView, west: number, south: number, size: number) {
   const middle = west + size / 2;
   const shift = longitudeNear(middle, view.longitude) - middle;
-  if (south >= view.top || south + size <= view.bottom) return undefined;
+  const bottom = mercatorNorthing(south);
+  const top = mercatorNorthing(south + size);
+  if (bottom >= top || bottom >= view.top || top <= view.bottom) return undefined;
   if (west + shift >= view.right || west + shift + size <= view.left) return undefined;
   return shift;
 }
 
-export const worldShifts = [-360, 0, 360] as const;
+export const worldShifts = [-WORLD_SIZE, 0, WORLD_SIZE] as const;
 
 export function seesWorld(view: FlatView, offset: number) {
   const epsilon = 1e-7;
-  return view.left < 180 + offset - epsilon && view.right > -180 + offset + epsilon;
+  return view.left < WORLD_HALF + offset - epsilon && view.right > -WORLD_HALF + offset + epsilon;
 }

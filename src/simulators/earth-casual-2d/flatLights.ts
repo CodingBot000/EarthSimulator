@@ -4,7 +4,7 @@ import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js
 import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import type { City } from "../earth3d-casual/cities";
 import { createLightPointMaterial } from "../earth3d-casual/lights";
-import { longitudeNear, worldShifts } from "./projection";
+import { longitudeNear, mercatorNorthing, worldShifts } from "./projection";
 
 function routePoints(from: City, to: City) {
   const start = from.position.clone().normalize();
@@ -25,7 +25,7 @@ function routePoints(from: City, to: City) {
     const longitude = longitudeNear(sourceLongitude, previousLongitude);
     const latitude = step === 0 ? from.latitude
       : step === steps ? to.latitude : THREE.MathUtils.radToDeg(Math.atan2(position.y, Math.hypot(position.x, position.z)));
-    route.set([longitude, latitude, 0.4], step * 3);
+    route.set([longitude, mercatorNorthing(latitude), 0.4], step * 3);
     previousLongitude = longitude;
   }
   return { route, steps, duration: 1250 + Math.min(angle * 850, 1150) };
@@ -72,7 +72,7 @@ export function createFlatLights(scene: THREE.Scene) {
       if (selected) cities.push(selected);
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute("position", new THREE.Float32BufferAttribute(
-        cities.flatMap(({ longitude, latitude }) => [longitude, latitude, 0.4]), 3,
+        cities.flatMap(({ longitude, latitude }) => [longitude, mercatorNorthing(latitude), 0.4]), 3,
       ));
       geometry.setAttribute("sparkle", new THREE.Float32BufferAttribute(cities.map((city) => city === selected ? 2 : 1), 1));
       markers[0].geometry.dispose();
