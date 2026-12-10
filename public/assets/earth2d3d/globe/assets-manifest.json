@@ -1,0 +1,56 @@
+{
+  "generatedAt": "2026-09-11T19:47:56.784Z",
+  "generator": "sharp 0.35.4",
+  "files": [
+    {
+      "fileName": "earth-day-1k.webp",
+      "width": 1024,
+      "height": 512,
+      "bytes": 62590,
+      "sha256": "a2a49077adc248a33f6a7ab3aea525d9e15df4b0d631c65adbc8edb7c2e8b145",
+      "source": "art-sources/world-globe/textures/earth-day-nasa-july-16k.png",
+      "sourceSha256": "e3d5ea304a4c342c6d1e8824be9f06b0a070c032c0cd026921efef7cc0ea1730",
+      "colorSpace": "SRGBColorSpace"
+    },
+    {
+      "fileName": "earth-clouds-1k.webp",
+      "width": 1024,
+      "height": 512,
+      "bytes": 352050,
+      "sha256": "477a319db3e3b97fc312f2494ec05c2f5063c34b0886889955c6348efb4c4b30",
+      "source": "art-sources/world-globe/textures/8k_earth_clouds.jpg",
+      "sourceSha256": "c792eca228989d36ebb45d3ea6ff1198be5e21a25d70d2fbcb2124ffd14ba7f5",
+      "colorSpace": "NoColorSpace"
+    },
+    {
+      "fileName": "earth-normal-1k.webp",
+      "width": 1024,
+      "height": 512,
+      "bytes": 65746,
+      "sha256": "99fd5c85d154e0a0534a9bc110cc7c8558f7221bcea122cb2948f7dded877dc0",
+      "source": "art-sources/world-globe/textures/8k_earth_normal_map.tif",
+      "sourceSha256": "79d6dbbde340c653f435f5a012c026a9bed94bdcfd9714e77885f4cba046635a",
+      "colorSpace": "NoColorSpace"
+    },
+    {
+      "fileName": "earth-ocean-mask-1k.webp",
+      "width": 1024,
+      "height": 512,
+      "bytes": 67070,
+      "sha256": "0d778e386bc8343e8ffec3bcb0fa5158c5d103f23f6f6e3e2011d4b49755b340",
+      "source": "art-sources/world-globe/textures/8k_earth_specular_map.tif",
+      "sourceSha256": "194e67ef7f14dd50b402a1a6f8c7ed55810e16515b95f7736091951efe8dc3fb",
+      "colorSpace": "NoColorSpace"
+    },
+    {
+      "fileName": "stars-1k.webp",
+      "width": 1024,
+      "height": 512,
+      "bytes": 13732,
+      "sha256": "3176e024bd870be98b62e388156e6604b1cb28350a3e4fc3ac6c6f58ec1c4f9c",
+      "source": "art-sources/world-globe/textures/2k_stars.jpg",
+      "sourceSha256": "d19468ddf451851dfa74bfd85637f43533200631319ffa90cc822d4049eee604",
+      "colorSpace": "SRGBColorSpace"
+    }
+  ]
+}

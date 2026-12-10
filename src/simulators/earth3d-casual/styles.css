@@ -1,0 +1,171 @@
+.casual {
+  color: #edf2fc;
+}
+
+.casual-stage {
+  position: relative;
+  isolation: isolate;
+  height: clamp(24rem, 77dvh, 58rem);
+  overflow: hidden;
+  border: 1px solid #293c55;
+  border-radius: 1.25rem;
+  background:
+    radial-gradient(circle at 17% 24%, #a7c9e078 0.9px, transparent 1.7px),
+    radial-gradient(circle at 84% 37%, #9bbcd370 1px, transparent 1.8px),
+    radial-gradient(circle at 31% 78%, #8da9c585 0.8px, transparent 1.6px),
+    radial-gradient(circle at 72% 14%, #c3d5ea80 0.8px, transparent 1.8px),
+    radial-gradient(circle at 15% 64%, #baced960 1px, transparent 1.6px),
+    radial-gradient(circle at 93% 73%, #baced960 0.7px, transparent 1.7px),
+    radial-gradient(ellipse at center, #17283e 0%, #0a1322 57%, #070c17 100%);
+}
+
+.casual-canvas,
+.casual-labels {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.casual-canvas {
+  display: block;
+  cursor: grab;
+  touch-action: none;
+}
+
+.casual-canvas:active {
+  cursor: grabbing;
+}
+
+.casual-labels {
+  pointer-events: none;
+}
+
+.casual-city {
+  position: absolute;
+  top: -10px;
+  left: 7px;
+  pointer-events: auto;
+  touch-action: none;
+  padding: 0 3px;
+  border: 0;
+  background: transparent;
+  color: #d6e4f5;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 20px;
+  text-shadow: 0 1px 3px #070c17, 0 0 5px #070c17;
+  white-space: nowrap;
+}
+
+.casual-city:hover,
+.casual-city[data-lit="true"] {
+  background: transparent;
+  color: #ffd596;
+}
+
+.casual-status {
+  position: absolute;
+  z-index: 1;
+  top: clamp(0.85rem, 2vw, 1.65rem);
+  left: clamp(0.85rem, 2vw, 1.65rem);
+  display: flex;
+  align-items: start;
+  gap: 0.8rem;
+  pointer-events: none;
+  text-shadow: 0 1px 8px #070c17;
+}
+
+.casual-status strong {
+  font-size: clamp(1rem, 2vw, 1.35rem);
+  letter-spacing: -0.035em;
+}
+
+.casual-status p {
+  margin: 0.28rem 0 0;
+  color: #bacbe2;
+  font-size: 0.82rem;
+}
+
+.casual-status-dot {
+  flex: none;
+  width: 0.48rem;
+  height: 0.48rem;
+  margin-top: 0.53rem;
+  border-radius: 50%;
+  background: #ffc46b;
+  box-shadow: 0 0 12px #ffc46bb5;
+}
+
+.casual-controls {
+  position: absolute;
+  z-index: 2;
+  top: clamp(0.85rem, 2vw, 1.65rem);
+  right: clamp(0.85rem, 2vw, 1.65rem);
+  display: grid;
+  gap: 0.45rem;
+}
+
+.casual-controls button,
+.casual-retry {
+  min-height: 2.65rem;
+  padding: 0.45rem 0.65rem;
+  font-size: 0.79rem;
+  border-color: #3d516b;
+  background: #101b2e;
+  touch-action: manipulation;
+}
+
+.casual-controls button:hover,
+.casual-retry:hover {
+  background: #233450;
+}
+
+.casual-zoom {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.casual-zoom button {
+  width: 2.65rem;
+  font-size: 1.2rem;
+  line-height: 1;
+}
+
+.casual-retry {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.casual-count {
+  position: absolute;
+  bottom: clamp(0.85rem, 2vw, 1.65rem);
+  left: clamp(0.85rem, 2vw, 1.65rem);
+  font-size: 0.82rem;
+  color: #bfcee1;
+  pointer-events: none;
+  text-shadow: 0 1px 6px #070c17;
+}
+
+.casual-count output {
+  margin-left: 0.4rem;
+  color: #ffd596;
+  font-size: 1rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.casual-credit {
+  display: inline-block;
+  margin: 0.65rem 0 0 0.35rem;
+  color: #acbbcf;
+  font-size: 0.76rem;
+}
+
+@media (max-width: 43rem) {
+  .casual-stage { height: max(23rem, calc(100svh - 8.25rem)); }
+  .casual-status { max-width: calc(100% - 8rem); gap: 0.55rem; }
+  .casual-status p { font-size: 0.75rem; }
+}

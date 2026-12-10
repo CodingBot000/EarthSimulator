@@ -1,0 +1,6 @@
+[
+  {"id":"jeju","geonameId":1846266,"name":"제주","latitude":33.50972,"longitude":126.52194,"major":false},
+  {"id":"fukuoka","geonameId":1863967,"name":"후쿠오카","latitude":33.6,"longitude":130.41667,"major":false},
+  {"id":"suva","geonameId":2198148,"name":"Suva","latitude":-18.14161,"longitude":178.44149,"major":true},
+  {"id":"apia","geonameId":4035413,"name":"Apia","latitude":-13.83333,"longitude":-171.76666,"major":true}
+]

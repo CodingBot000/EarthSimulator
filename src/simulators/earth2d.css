@@ -1,0 +1,14 @@
+.earth2d-map {
+  border-radius: 12px;
+}
+
+.earth2d-map .map-controls {
+  inset: 0.75rem auto auto 0.75rem;
+  color: #9ab9c0;
+}
+
+.earth2d-map .map-controls button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+}

@@ -1,0 +1,135 @@
+.earth2d3d {
+  display: grid;
+  gap: 1rem;
+}
+
+.earth2d3d-modes,
+.earth2d3d-tools,
+.earth2d3d-tools > div,
+.earth2d3d-feedback,
+.earth2d3d-credits {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.earth2d3d-tools {
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.earth2d3d button[aria-pressed="true"] {
+  border-color: #79cfc3;
+  background: #214946;
+}
+
+.earth2d3d button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.earth2d3d-feedback {
+  margin-top: 0.5rem;
+  min-height: 2.75rem;
+}
+
+.earth2d3d-feedback p,
+.earth2d3d-credits {
+  margin: 0;
+  color: #bdcadd;
+  font-size: 0.9rem;
+}
+
+.earth2d3d-maps {
+  display: grid;
+  gap: 1rem;
+}
+
+.earth2d3d-maps section {
+  display: grid;
+  grid-template: auto 1fr / minmax(0, 1fr);
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.earth2d3d-maps h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.earth2d3d-stage,
+.earth2d3d-message {
+  grid-area: 2 / 1;
+  border: 1px solid #263649;
+  border-radius: 12px;
+  background: #03050c;
+  overflow: hidden;
+}
+
+.earth2d3d-stage {
+  aspect-ratio: 2 / 1;
+}
+
+.earth2d3d-stage .world-map-2d {
+  height: 100%;
+  border: 0;
+}
+
+.earth2d3d-stage .map-controls {
+  inset: 0.65rem auto auto 0.65rem;
+}
+
+.earth2d3d-stage .map-controls button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+
+.earth2d3d-globe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+
+.earth2d3d-drawing :is(.earth2d3d-globe, [data-overlay-input]) {
+  cursor: crosshair;
+}
+
+.earth2d3d-globe:active {
+  cursor: grabbing;
+}
+
+.earth2d3d-stage :is([data-overlay-route], [data-overlay-draft]) polyline {
+  fill: none;
+  stroke-width: 2.5px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.earth2d3d-stage [data-overlay-draft] polyline {
+  stroke-dasharray: 5 4;
+}
+
+.earth2d3d-message {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  padding: 1rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.earth2d3d-credits a {
+  color: #a8d9ff;
+  margin-inline-end: 0.5rem;
+}
+
+@media (min-width: 53rem) {
+  .earth2d3d-side-by-side {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
