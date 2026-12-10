@@ -1,4 +1,6 @@
 import type { SimulatorModule } from "../types";
+import { cityDescription, loadCityIndex } from "./cities";
+import { loadCityPoints } from "./cityPoints";
 import { loadGeography } from "./geography";
 import { createGlobe } from "./globe";
 import "./styles.css";
@@ -10,7 +12,10 @@ export const mount: SimulatorModule["mount"] = (container) => {
     <div class="casual-stage">
       <div class="casual-status">
         <span class="casual-status-dot" aria-hidden="true"></span>
-        <div><strong>도시에 빛을 잇기</strong><p role="status">지구본을 불러오는 중…</p></div>
+        <div>
+          <strong>도시에 빛을 잇기</strong><p role="status">지구본을 불러오는 중…</p>
+          <p class="casual-city-meta" hidden></p>
+        </div>
       </div>
       <div class="casual-controls" hidden>
         <div class="casual-zoom" role="group" aria-label="야간 지구본 확대·축소">
@@ -31,6 +36,7 @@ export const mount: SimulatorModule["mount"] = (container) => {
   const count = stage.querySelector<HTMLElement>(".casual-count")!;
   const output = count.querySelector("output")!;
   const status = stage.querySelector<HTMLElement>("[role=status]")!;
+  const cityMeta = stage.querySelector<HTMLElement>(".casual-city-meta")!;
   const retry = stage.querySelector<HTMLButtonElement>(".casual-retry")!;
   const retryDetail = controls.querySelector<HTMLButtonElement>("[data-detail-retry]")!;
   root.querySelector("a")!.href = `${import.meta.env.BASE_URL}assets/earth3d-casual/ATTRIBUTION.md`;
@@ -44,6 +50,7 @@ export const mount: SimulatorModule["mount"] = (container) => {
     globe = undefined;
     mode = "error";
     status.textContent = message;
+    cityMeta.hidden = true;
     controls.hidden = count.hidden = true;
     retry.hidden = false;
   }
@@ -56,11 +63,19 @@ export const mount: SimulatorModule["mount"] = (container) => {
     retry.hidden = true;
     status.textContent = "지구본을 불러오는 중…";
     try {
-      const data = await loadGeography(controller.signal);
+      const [data, { cities, points }] = await Promise.all([
+        loadGeography(controller.signal),
+        loadCityIndex(controller.signal).then(async (cities) => ({
+          cities,
+          points: await loadCityPoints(cities.points, controller.signal),
+        })),
+      ]);
       if (controller.signal.aborted) return;
-      globe = createGlobe(stage, data, (message, completed) => {
+      globe = createGlobe(stage, data, cities, points, (message, completed, city) => {
         status.textContent = message;
         output.value = String(completed);
+        cityMeta.textContent = city ? cityDescription(city, cities) : "";
+        cityMeta.hidden = !cityMeta.textContent;
       }, () => showError("그래픽 연결이 끊겼습니다. 다시 시도해 주세요."), (failed) => {
         retryDetail.hidden = !failed;
       });

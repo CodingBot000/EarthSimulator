@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import { createGeography, geographicToCartesian, type loadGeography } from "./geography";
+import { cityLevelAtZoom, createCityCatalog, isCityLevelVisible, type City, type loadCityIndex } from "./cities";
+import { createCityPoints, type loadCityPoints } from "./cityPoints";
 import { createLights } from "./lights";
 
 const WORLD_FOCUS = { latitude: 33, longitude: 124 };
@@ -10,7 +12,9 @@ const MAX_ZOOM = 24;
 export function createGlobe(
   stage: HTMLElement,
   data: Awaited<ReturnType<typeof loadGeography>>,
-  onStatus: (message: string, count: number) => void,
+  cityIndex: Awaited<ReturnType<typeof loadCityIndex>>,
+  pointData: Awaited<ReturnType<typeof loadCityPoints>>,
+  onStatus: (message: string, count: number, city?: City) => void,
   onLost: () => void,
   onDetailError: (failed: boolean) => void,
 ) {
@@ -50,15 +54,20 @@ export function createGlobe(
   }));
   scene.add(atmosphere);
   const geography = createGeography(scene, data, invalidate);
-  const positions = data.cities.map((city) => geographicToCartesian(city, 1.002));
-  const lights = createLights(scene, positions);
+  const catalog = createCityCatalog(cityIndex, invalidate);
+  const cityPoints = createCityPoints(scene, cityIndex.points, pointData);
+  const lights = createLights(scene);
   const labels = document.createElement("div");
   labels.className = "casual-labels";
   stage.append(labels);
-  const labelNodes = new Map<number, HTMLButtonElement>();
+  const labelNodes = new Map<string, HTMLButtonElement>();
   const selectedRoutes = new Set<string>();
-  const lit = new Set<number>();
-  const visibleCities: { index: number; x: number; y: number }[] = [];
+  const lit = new Map<string, City>();
+  const visibleCities: { city: City; x: number; y: number }[] = [];
+  const measureLabel = document.createElement("canvas").getContext("2d");
+  if (measureLabel) measureLabel.font = "600 12.5px system-ui";
+  const labelWidths = new WeakMap<City, number>();
+  let candidateCount = 0;
   const projected = new THREE.Vector3();
   let width = 1;
   let height = 1;
@@ -68,85 +77,130 @@ export function createGlobe(
   let longitude = WORLD_FOCUS.longitude;
   let focus: { latitude: number; longitude: number } | undefined;
   let detail: string[] = [];
-  let selected: number | undefined;
+  let selected: City | undefined;
   let lastRoute: { from: string; to: string } | undefined;
   let finished = 0;
   let frame = 0;
   let disposed = false;
   let previousFrame = 0;
+  let selectionQueue = Promise.resolve();
 
-  function select(index: number) {
-    const city = data.cities[index];
-    if (selected === undefined) {
-      selected = index;
-      lights.setCityState(index, 2);
-      onStatus(`${city.name}에서 이어갈 도시를 선택하세요.`, finished);
-    } else if (selected === index) {
-      lights.setCityState(index, lit.has(index) ? 1 : 0);
+  function select(city: City) {
+    if (!selected) {
+      selected = city;
+      onStatus(`${city.name}에서 이어갈 도시를 선택하세요.`, finished, city);
+    } else if (selected.id === city.id) {
       selected = undefined;
       onStatus("출발 도시를 선택하세요.", finished);
     } else {
       const from = selected;
-      const key = [from, index].sort((a, b) => a - b).join("-");
+      const key = [from.id, city.id].sort().join(":");
       selected = undefined;
-      lights.setCityState(from, 1);
-      lit.add(from);
+      lit.set(from.id, from);
       if (selectedRoutes.has(key)) {
         onStatus("이미 이어진 도시입니다. 다른 연결을 만들어 보세요.", finished);
       } else {
         selectedRoutes.add(key);
-        lastRoute = { from: data.cities[from].id, to: city.id };
-        lights.launch(from, index, performance.now());
-        onStatus(`${data.cities[from].name} → ${city.name}에 빛을 보내는 중`, finished);
+        lastRoute = { from: from.id, to: city.id };
+        lights.launch(from.position, city.position, performance.now(), () => {
+          finished++;
+          lit.set(city.id, city);
+          onStatus(selected ? `${selected.name}에서 이어갈 도시를 선택하세요.` : `${city.name}에 빛이 도착했습니다.`, finished, selected ?? city);
+        });
+        onStatus(`${from.name} → ${city.name}에 빛을 보내는 중`, finished, city);
       }
     }
     invalidate();
   }
 
-  function updateLabels() {
-    visibleCities.length = 0;
-    const placed: { x: number; y: number }[] = [];
-    const activeLabels = new Set<number>();
+  function queueSelection(city: Promise<City | undefined>) {
+    selectionQueue = selectionQueue.then(async () => {
+      const resolved = await city;
+      if (disposed) return;
+      if (resolved) select(resolved);
+      else onStatus("도시 정보를 읽지 못했습니다. 점을 다시 눌러 주세요.", finished, selected);
+    });
+  }
 
-    positions.forEach((position, index) => {
-      if (position.dot(camera.position) < 1.02) return;
-      projected.copy(position).project(camera);
+  function labelWidth(city: City) {
+    const cached = labelWidths.get(city);
+    if (cached !== undefined) return cached;
+    const value = Math.ceil(measureLabel?.measureText(city.name).width ?? city.name.length * 12.5) + 6;
+    labelWidths.set(city, value);
+    return value;
+  }
+
+  function updateCities() {
+    visibleCities.length = 0;
+    const placed: { left: number; right: number; y: number }[] = [];
+    const activeLabels = new Set<string>();
+    const level = cityLevelAtZoom(zoom);
+    const candidates = catalog.update(camera, level);
+    candidateCount = candidates.length;
+    const statusBottom = selected || lit.size ? 96 : 64;
+
+    function show(city: City, strength: number) {
+      if (!isCityLevelVisible(city.level, level)) return;
+      const facing = city.position.dot(camera.position);
+      if (facing < 1.02) return;
+      projected.copy(city.position).project(camera);
       if (Math.abs(projected.x) >= 1 || Math.abs(projected.y) >= 1) return;
       const x = (projected.x + 1) * width / 2;
       const y = (1 - projected.y) * height / 2;
-      visibleCities.push({ index, x, y });
-      const keep = selected === index || lit.has(index);
-      const city = data.cities[index];
-      if (x < 12 || x > width - 75 || y < 12 || y > height - 40) return;
-      if (y < 64 && x < Math.min(260, width * 0.58)) return;
+      visibleCities.push({ city, x, y });
+
+      if (x < 12 || x > width - 12 || y < 12 || y > height - 40) return;
+      if (y < statusBottom && x < Math.min(344, width - 110)) return;
       if (y < 192 && x > width - 155) return;
-      if (!keep && !city.major && zoom < 6) return;
-      if (!keep && zoom < 2 && position.dot(camera.position) < 2.7) return;
-      if (!keep && placed.some((label) => Math.abs(x - label.x) < 72 && Math.abs(y - label.y) < 25)) return;
-      activeLabels.add(index);
-      placed.push({ x, y });
-      let label = labelNodes.get(index);
+      if (!strength && zoom < 2 && facing < 2.7) return;
+      const span = labelWidth(city);
+      const positions = [[x + 7, y], [x - span - 7, y]];
+      if (city.islandRepresentative) {
+        positions.push([x - span / 2, y + 20], [x - span / 2, y - 20],
+          [x + 10, y - 20], [x - span - 10, y + 20]);
+      }
+      const anchor = positions.find(([start, baseline]) =>
+        start >= 6 && start + span <= width - 6 && baseline >= 12 && baseline <= height - 40
+        && !(baseline < statusBottom && start < Math.min(344, width - 110))
+        && !(baseline < 192 && start + span > width - 145)
+        && !placed.some((label) => Math.abs(baseline - label.y) < 21
+          && start - 7 < label.right && start + span + 7 > label.left));
+      if (!anchor) return;
+      const [left, baseline] = anchor;
+      activeLabels.add(city.id);
+      placed.push({ left, right: left + span, y: baseline });
+      let label = labelNodes.get(city.id);
       if (!label) {
         label = document.createElement("button");
         label.type = "button";
         label.className = "casual-city";
         label.textContent = city.name;
-        label.dataset.cityIndex = String(index);
+        label.dataset.cityId = city.id;
+        label.dataset.cityLevel = city.level;
         label.addEventListener("click", (event) => {
-          if (event.detail === 0) select(index);
+          if (event.detail === 0) queueSelection(Promise.resolve(city));
         });
         labels.append(label);
-        labelNodes.set(index, label);
+        labelNodes.set(city.id, label);
       }
-      label.dataset.lit = String(keep);
-      label.setAttribute("aria-pressed", String(selected === index));
-      label.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
-    });
+      label.dataset.lit = String(strength > 0);
+      label.setAttribute("aria-pressed", String(strength === 2));
+      label.style.transform = `translate(${Math.round(left - 7)}px, ${Math.round(baseline)}px)`;
+    }
 
-    for (const [index, label] of labelNodes) {
-      if (activeLabels.has(index)) continue;
+    if (selected) show(selected, 2);
+    for (const city of lit.values()) if (city.id !== selected?.id) show(city, 1);
+    const ordered = level === "1"
+      ? candidates.filter((city) => city.position.dot(camera.position) >= 1.02)
+        .sort((a, b) => b.position.dot(camera.position) - a.position.dot(camera.position))
+      : candidates;
+    for (const city of ordered) {
+      if (city.id !== selected?.id && !lit.has(city.id)) show(city, 0);
+    }
+    for (const [id, label] of labelNodes) {
+      if (activeLabels.has(id)) continue;
       label.remove();
-      labelNodes.delete(index);
+      labelNodes.delete(id);
     }
   }
 
@@ -179,14 +233,11 @@ export function createGlobe(
     camera.updateMatrixWorld();
     atmosphere.visible = zoom < 2;
     detail = geography.update(camera, zoom);
-    onDetailError(geography.hasFailedDetail());
-    updateLabels();
-    const flying = lights.update(now, (index) => {
-      finished++;
-      lit.add(index);
-      lights.setCityState(index, selected === index ? 2 : 1);
-      onStatus(`${data.cities[index].name}에 빛이 도착했습니다.`, finished);
-    });
+    const flying = lights.update(now);
+    cityPoints.update(camera, zoom);
+    updateCities();
+    lights.showCities(selected, lit);
+    onDetailError(geography.hasFailedDetail() || catalog.hasFailedDetail());
     renderer.render(scene, camera);
     previousFrame = zoomAnimating || focus || flying ? now : 0;
     if (previousFrame) invalidate();
@@ -202,6 +253,7 @@ export function createGlobe(
     const ratio = Math.min(devicePixelRatio || 1, matchMedia("(pointer: coarse)").matches ? 1.75 : 2);
     renderer.setPixelRatio(ratio);
     lights.setPixelRatio(ratio);
+    cityPoints.setPixelRatio(ratio);
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
     invalidate();
@@ -223,7 +275,7 @@ export function createGlobe(
   let startY = 0;
   let moved = false;
   let pinch = 0;
-  let tappedLabel: number | undefined;
+  let tappedLabel: City | undefined;
 
   function point(event: PointerEvent) {
     return { x: event.clientX, y: event.clientY };
@@ -236,13 +288,13 @@ export function createGlobe(
 
   function down(event: PointerEvent) {
     if (event.button !== 0) return;
-    const cityIndex = (event.target as HTMLElement).dataset.cityIndex;
-    if (event.target !== canvas && cityIndex === undefined) return;
+    const cityId = (event.target as HTMLElement).dataset.cityId;
+    if (event.target !== canvas && cityId === undefined) return;
     if (!pointers.size) {
       startX = event.clientX;
       startY = event.clientY;
       moved = false;
-      tappedLabel = cityIndex === undefined ? undefined : Number(cityIndex);
+      tappedLabel = visibleCities.find(({ city }) => city.id === cityId)?.city;
     } else moved = true;
     pointers.set(event.pointerId, point(event));
     canvas.setPointerCapture(event.pointerId);
@@ -272,20 +324,16 @@ export function createGlobe(
     if (!pointers.delete(event.pointerId)) return;
     pinch = 0;
     if (event.type !== "pointerup" || pointers.size || moved) return;
-    if (tappedLabel !== undefined) {
-      select(tappedLabel);
+    if (tappedLabel) {
+      queueSelection(Promise.resolve(tappedLabel));
       return;
     }
     const bounds = canvas.getBoundingClientRect();
-    let nearest: number | undefined;
-    let threshold = event.pointerType === "touch" ? 21 : 15;
-    for (const { index, x, y } of visibleCities) {
-      const d = Math.hypot(event.clientX - bounds.x - x, event.clientY - bounds.y - y);
-      if (d >= threshold) continue;
-      nearest = index;
-      threshold = d;
-    }
-    if (nearest !== undefined) select(nearest);
+    const target = cityPoints.pick(
+      event.clientX - bounds.x, event.clientY - bounds.y, width, height,
+      event.pointerType === "touch" ? 21 : 15, camera,
+    );
+    if (target) queueSelection(catalog.resolve(target));
   }
 
   function lost(event: Event) {
@@ -308,13 +356,18 @@ export function createGlobe(
     zoomBy(multiplier: number) { setZoom(targetZoom * multiplier); },
     showRegion() { focus = KOREA_FOCUS; setZoom(KOREA_ZOOM); },
     showWorld() { focus = WORLD_FOCUS; setZoom(1); },
-    retryDetail: geography.retryDetail,
+    retryDetail() {
+      geography.retryDetail();
+      catalog.retryDetail();
+    },
     readState: () => ({
       zoom, latitude, longitude, detail,
-      selected: selected === undefined ? null : data.cities[selected].id,
+      selected: selected?.id ?? null,
       lastRoute, finished, active: selectedRoutes.size - finished,
       drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles,
-      visibleCities: visibleCities.map(({ index, x, y }) => ({ id: data.cities[index].id, x, y })),
+      candidateCount, cityLevel: cityLevelAtZoom(zoom), ...cityPoints.readState(),
+      labels: [...labelNodes].map(([id, label]) => ({ id, level: label.dataset.cityLevel })),
+      visibleCities: visibleCities.map(({ city, x, y }) => ({ id: city.id, name: city.name, level: city.level, x, y })),
     }),
     dispose() {
       disposed = true;
@@ -323,6 +376,8 @@ export function createGlobe(
       stage.removeEventListener("wheel", wheel);
       stage.removeEventListener("pointerdown", down);
       geography.dispose();
+      catalog.dispose();
+      cityPoints.dispose();
       lights.dispose();
       ocean.geometry.dispose();
       ocean.material.dispose();

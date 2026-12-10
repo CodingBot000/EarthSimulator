@@ -87,6 +87,12 @@
   font-size: 0.82rem;
 }
 
+.casual-status .casual-city-meta {
+  color: #a3b6ce;
+  font-size: 0.72rem;
+  word-break: keep-all;
+}
+
 .casual-status-dot {
   flex: none;
   width: 0.48rem;

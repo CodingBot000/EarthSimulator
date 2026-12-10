@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { City } from "./cities";
 import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
 import { LineMaterial } from "three/addons/lines/LineMaterial.js";
@@ -34,13 +35,10 @@ function pointMaterial() {
   });
 }
 
-export function createLights(scene: THREE.Scene, cities: THREE.Vector3[]) {
+export function createLights(scene: THREE.Scene) {
   const material = pointMaterial();
-  const cityGeometry = new THREE.BufferGeometry();
-  cityGeometry.setAttribute("position", new THREE.Float32BufferAttribute(cities.flatMap((p) => p.toArray()), 3));
-  const strength = new THREE.Float32BufferAttribute(new Float32Array(cities.length), 1);
-  cityGeometry.setAttribute("sparkle", strength);
-  const points = new THREE.Points(cityGeometry, material);
+  const points = new THREE.Points(new THREE.BufferGeometry(), material);
+  points.frustumCulled = false;
   points.renderOrder = 3;
   scene.add(points);
   const pathMaterial = new LineMaterial({ color: "#ffc46b", linewidth: 1.55, transparent: true, opacity: 0.65, depthWrite: false });
@@ -51,8 +49,10 @@ export function createLights(scene: THREE.Scene, cities: THREE.Vector3[]) {
   const orbit = new THREE.Quaternion();
   const identity = new THREE.Quaternion();
   const position = new THREE.Vector3();
+  let lastSelected: City | undefined;
+  let lastLitCount = -1;
   const flights: {
-    to: number;
+    onArrival(): void;
     start: number;
     duration: number;
     positions: number[];
@@ -69,13 +69,34 @@ export function createLights(scene: THREE.Scene, cities: THREE.Vector3[]) {
 
   return {
     setPixelRatio(ratio: number) { material.uniforms.pixelRatio.value = ratio; },
-    setCityState(index: number, state: number) {
-      strength.setX(index, state);
-      strength.needsUpdate = true;
+    showCities(selected: City | undefined, lit: ReadonlyMap<string, City>) {
+      if (selected === lastSelected && lit.size === lastLitCount) return;
+      lastSelected = selected;
+      lastLitCount = lit.size;
+      const cities = [...lit.values()].filter((city) => city.id !== selected?.id);
+      if (selected) cities.push(selected);
+      let positions = points.geometry.getAttribute("position") as THREE.BufferAttribute | undefined;
+      let strengths = points.geometry.getAttribute("sparkle") as THREE.BufferAttribute | undefined;
+      if (!positions || !strengths || positions.count < cities.length) {
+        const capacity = Math.max(128, cities.length * 2);
+        points.geometry.dispose();
+        points.geometry = new THREE.BufferGeometry();
+        positions = new THREE.BufferAttribute(new Float32Array(capacity * 3), 3).setUsage(THREE.DynamicDrawUsage);
+        strengths = new THREE.BufferAttribute(new Float32Array(capacity), 1).setUsage(THREE.DynamicDrawUsage);
+        points.geometry.setAttribute("position", positions);
+        points.geometry.setAttribute("sparkle", strengths);
+      }
+      for (let i = 0; i < cities.length; i++) {
+        const city = cities[i];
+        positions.setXYZ(i, city.position.x, city.position.y, city.position.z);
+        strengths.setX(i, city === selected ? 2 : 1);
+      }
+      positions.needsUpdate = strengths.needsUpdate = true;
+      points.geometry.setDrawRange(0, cities.length);
     },
-    launch(from: number, to: number, now: number) {
-      const launch = cities[from].clone().normalize();
-      const target = cities[to].clone().normalize();
+    launch(from: THREE.Vector3, to: THREE.Vector3, now: number, onArrival: () => void) {
+      const launch = from.clone().normalize();
+      const target = to.clone().normalize();
       const angle = launch.angleTo(target);
       const rotation = new THREE.Quaternion().setFromUnitVectors(launch, target);
       const lift = Math.min(0.085, angle * 0.055);
@@ -92,9 +113,9 @@ export function createLights(scene: THREE.Scene, cities: THREE.Vector3[]) {
       trail.frustumCulled = false;
       trail.renderOrder = 4;
       scene.add(trail);
-      flights.push({ to, start: now, duration: 1250 + Math.min(angle * 850, 1150), positions, trail, launch, rotation, lift });
+      flights.push({ onArrival, start: now, duration: 1250 + Math.min(angle * 850, 1150), positions, trail, launch, rotation, lift });
     },
-    update(now: number, onArrival: (index: number) => void) {
+    update(now: number) {
       let changed = false;
       for (let i = flights.length - 1; i >= 0; i--) {
         const flight = flights[i];
@@ -104,7 +125,7 @@ export function createLights(scene: THREE.Scene, cities: THREE.Vector3[]) {
           flight.trail.removeFromParent();
           flight.trail.geometry.dispose();
           flights.splice(i, 1);
-          onArrival(flight.to);
+          flight.onArrival();
           changed = true;
           continue;
         }
@@ -126,7 +147,7 @@ export function createLights(scene: THREE.Scene, cities: THREE.Vector3[]) {
     },
     dispose() {
       for (const flight of flights) flight.trail.geometry.dispose();
-      cityGeometry.dispose();
+      points.geometry.dispose();
       paths.geometry.dispose();
       pathMaterial.dispose();
       material.dispose();

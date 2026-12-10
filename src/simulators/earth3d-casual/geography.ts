@@ -9,15 +9,6 @@ export function geographicToCartesian({ latitude, longitude }: { latitude: numbe
   return importedCoordinates({ latitude, longitude: -longitude }, radius);
 }
 
-export interface City {
-  id: string;
-  name: string;
-  geonameId: number;
-  latitude: number;
-  longitude: number;
-  major: boolean;
-}
-
 interface Region {
   id: string;
   west: number;
@@ -41,12 +32,11 @@ export async function fetchAsset(path: string, signal: AbortSignal) {
 }
 
 export async function loadGeography(signal: AbortSignal) {
-  const [cities, regions, overview] = await Promise.all([
-    fetchAsset("cities.json", signal).then((r): Promise<City[]> => r.json()),
+  const [regions, overview] = await Promise.all([
     fetchAsset("regions.json", signal).then((r): Promise<Region[]> => r.json()),
     fetchAsset("overview.bin", signal).then((r) => r.arrayBuffer()),
   ]);
-  return { cities, regions, overview };
+  return { regions, overview };
 }
 
 function decodeSurface(buffer: ArrayBuffer, offset = 0): SurfaceData {

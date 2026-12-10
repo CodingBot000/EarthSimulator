@@ -1,42 +1,21 @@
-"""Generate self-hosted globe assets from the pinned Natural Earth and GeoNames data."""
-import io
+"""Generate self-hosted globe assets from the pinned Natural Earth data."""
 import json
 import math
 import struct
 from pathlib import Path
-from urllib.request import urlopen
 
-import shapefile
-from shapely import box, constrained_delaunay_triangles, orient_polygons, make_valid
-from shapely.geometry import LineString, shape
+from shapely import box, constrained_delaunay_triangles, orient_polygons
+from shapely.geometry import LineString
 from shapely.ops import unary_union
 from shapely.strtree import STRtree
 
+from earth3d_casual_land import geometry_parts, land_polygons
+
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "public/assets/earth3d-casual"
-SOURCE = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.1/10m_physical/"
 TILE_SIZE = 15
 CELL_SIZE = 3
 SCALE = 100_000
-
-
-def parts(geometry, kind):
-    if geometry.is_empty:
-        return
-    if geometry.geom_type == kind:
-        yield geometry
-    elif hasattr(geometry, "geoms"):
-        for member in geometry.geoms:
-            yield from parts(member, kind)
-
-
-def land_polygons():
-    for filename in ("ne_10m_land", "ne_10m_minor_islands"):
-        with urlopen(SOURCE + filename + ".shp", timeout=45) as response:
-            data = io.BytesIO(response.read())
-        with shapefile.Reader(shp=data) as reader:
-            for record in reader.iterShapes():
-                yield from parts(make_valid(shape(record.__geo_interface__)), "Polygon")
 
 
 def index_geometry(polygons):
@@ -71,14 +50,14 @@ def tile_bytes(west, south, indexes):
             if not pieces:
                 continue
             # The two source layers can overlap along a few island edges.
-            for polygon in parts(unary_union(pieces), "Polygon"):
+            for polygon in geometry_parts(unary_union(pieces), "Polygon"):
                 for triangle in constrained_delaunay_triangles(polygon).geoms:
                     indices = [vertex(point) for point in orient_polygons(triangle).exterior.coords[:-1]]
                     if len(set(indices)) == 3:
                         triangles.extend(indices)
 
     for i in sorted(shores.query(extent, predicate="intersects")):
-        for segment in parts(shores.geometries[i].intersection(extent), "LineString"):
+        for segment in geometry_parts(shores.geometries[i].intersection(extent), "LineString"):
             coords = list(segment.coords)
             for (x1, y1), (x2, y2) in zip(coords, coords[1:]):
                 # The source polygon closure at the antimeridian is not a shoreline.
@@ -103,25 +82,6 @@ def tile_bytes(west, south, indexes):
     ))
 
 
-def cities():
-    source = json.loads((ROOT / "public/assets/world-globe/data/world-data.json").read_text())
-    local_names = {"seoul": "서울", "incheon": "인천", "daejeon": "대전", "daegu": "대구",
-                   "busan": "부산", "tokyo": "도쿄", "osaka": "오사카", "beijing": "베이징",
-                   "shanghai": "상하이", "taipei": "타이베이"}
-    records = []
-    for region in source["regions"]:
-        for country in region["countries"]:
-            for city in country["cities"]:
-                records.append({
-                    "id": city["id"], "geonameId": city["geonameId"],
-                    "name": local_names.get(city["id"], city["name"]["local"]),
-                    "latitude": city["latitude"], "longitude": city["longitude"],
-                    "major": city["role"] == "capital" or city["id"] == "busan",
-                })
-    supplemental = json.loads((ROOT / "scripts/earth3d-casual-cities.json").read_text())
-    return records + supplemental
-
-
 def main():
     OUTPUT.mkdir(parents=True, exist_ok=True)
     (OUTPUT / "regions").mkdir(exist_ok=True)
@@ -141,7 +101,6 @@ def main():
                 regions.append({"id": key, "west": west, "south": south, "offset": world.tell(), "length": len(base)})
                 world.write(base)
     (OUTPUT / "regions.json").write_text(json.dumps(regions, separators=(",", ":")) + "\n")
-    (OUTPUT / "cities.json").write_text(json.dumps(cities(), ensure_ascii=False, separators=(",", ":")) + "\n")
     print(f"Generated {len(regions)} detail regions")
 
 
