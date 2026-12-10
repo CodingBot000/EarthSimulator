@@ -1,0 +1,25 @@
+{
+  "name": "@speakworld/world-globe",
+  "version": "0.2.0",
+  "description": "Standalone Three.js globe, country boundaries and city picking",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./data": {
+      "types": "./dist/data.d.ts",
+      "import": "./dist/data.js"
+    },
+    "./styles.css": "./styles.css",
+    "./assets/*": "./dist/assets/*"
+  },
+  "files": ["dist/**/*.js", "dist/**/*.d.ts", "dist/assets", "styles.css"],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && node stage-assets.mjs"
+  },
+  "peerDependencies": {
+    "three": "^0.186.0"
+  }
+}

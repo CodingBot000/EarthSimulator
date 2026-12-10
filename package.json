@@ -14,7 +14,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@speakworld/world-globe": "file:vendor/speakworld-world-globe-0.1.0.tgz",
+    "@speakworld/world-globe": "file:vendor/speakworld-world-globe-0.2.0.tgz",
     "three": "0.186.0"
   },
   "devDependencies": {
