@@ -1,0 +1,192 @@
+:root {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  color: #eef4ff;
+  background: #0a0f19;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  padding: 0.65rem 1rem;
+  border: 1px solid #3c5473;
+  border-radius: 8px;
+  background: #172639;
+}
+
+button:hover {
+  background: #223a56;
+}
+
+:focus-visible {
+  outline: 2px solid #9ad7ff;
+  outline-offset: 4px;
+}
+
+.launcher {
+  min-height: 100dvh;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  justify-content: center;
+  gap: 1rem;
+  padding: 1rem;
+}
+
+.launcher-button {
+  min-width: 10rem;
+  padding: 1rem 2rem;
+  font-size: 1.25rem;
+  font-weight: 650;
+}
+
+.launcher-button:disabled {
+  color: #a3b2c4;
+  background: #111b2a;
+  cursor: not-allowed;
+}
+
+.simulator {
+  max-width: 100rem;
+  margin-inline: auto;
+  padding: clamp(1rem, 2.5vw, 2rem);
+}
+
+.simulator-header {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.simulator-header h1 {
+  margin: 0;
+  font-size: clamp(1.25rem, 2.5vw, 1.75rem);
+  letter-spacing: -0.025em;
+}
+
+.back-button {
+  background: transparent;
+  white-space: nowrap;
+}
+
+.earth-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(15rem, 18rem);
+  align-items: start;
+  gap: 1rem;
+}
+
+.globe-stage {
+  position: relative;
+  height: clamp(25rem, 80dvh, 57rem);
+  overflow: hidden;
+  background: #03050c;
+  border: 1px solid #263649;
+  border-radius: 12px;
+}
+
+.globe-canvas {
+  width: 100%;
+  height: 100%;
+}
+
+.globe-message {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  text-align: center;
+  padding: 1.5rem;
+  background: #03050c;
+}
+
+.globe-message p {
+  overflow-wrap: anywhere;
+}
+
+.earth-details {
+  padding: 1.25rem;
+  background: #111b2a;
+  border: 1px solid #263649;
+  border-radius: 12px;
+  line-height: 1.5;
+}
+
+.earth-details h2 {
+  margin: 0 0 0.875rem;
+  font-size: 1rem;
+}
+
+.selection > p,
+.earth-help {
+  color: #aebdd0;
+  font-size: 0.875rem;
+}
+
+.selection > p,
+.earth-help p {
+  margin: 0;
+}
+
+.selection strong {
+  display: block;
+  font-size: 1.3rem;
+  overflow-wrap: anywhere;
+}
+
+.selection dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.35rem 0.875rem;
+  margin: 0.75rem 0 0;
+  font-size: 0.875rem;
+}
+
+.selection dt {
+  color: #aebdd0;
+}
+
+.selection dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.earth-help {
+  display: grid;
+  gap: 0.5rem;
+  border-top: 1px solid #263649;
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+}
+
+.earth-help a {
+  color: #a8d9ff;
+  width: fit-content;
+  text-underline-offset: 0.2em;
+}
+
+@media (max-width: 47rem) {
+  .earth-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .globe-stage {
+    height: clamp(16rem, min(90vw, 65dvh), 28rem);
+  }
+}
