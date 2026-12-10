@@ -156,8 +156,9 @@ export function createGlobe(
       const span = labelWidth(city);
       const positions = [[x + 7, y], [x - span - 7, y]];
       if (city.islandRepresentative) {
-        positions.push([x - span / 2, y + 20], [x - span / 2, y - 20],
-          [x + 10, y - 20], [x - span - 10, y + 20]);
+        positions.push([x + 7, y + 13], [x + 7, y - 13],
+          [x - span - 7, y + 13], [x - span - 7, y - 13],
+          [x - span / 2, y + 20], [x - span / 2, y - 20]);
       }
       const anchor = positions.find(([start, baseline]) =>
         start >= 6 && start + span <= width - 6 && baseline >= 12 && baseline <= height - 40
