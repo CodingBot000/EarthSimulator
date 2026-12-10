@@ -1,9 +1,10 @@
 import * as THREE from "three";
 import { cityTileBounds, type CityPointIndex, type CityPointTarget } from "./cities";
 import { fetchAsset } from "./geography";
+import { createCityDotMaterial, styleCityDots } from "../earth-casual/dotMaterial";
+import { CASUAL_DETAIL_ZOOM } from "../earth-casual/settings";
 
 const localTileSize = 5;
-const worldDrawZoom = 6;
 const horizon = 1.02;
 
 export async function loadCityPoints(index: CityPointIndex, signal: AbortSignal) {
@@ -26,30 +27,7 @@ export function createCityPoints(
   data: Awaited<ReturnType<typeof loadCityPoints>>,
 ) {
   const positions = new THREE.BufferAttribute(data.positions, 3);
-  const material = new THREE.ShaderMaterial({
-    uniforms: { pointSize: { value: 2 }, opacity: { value: 0.6 } },
-    transparent: true,
-    depthWrite: false,
-    vertexShader: `
-      uniform float pointSize;
-      void main() {
-        if (dot(position, cameraPosition) <= 1.02) {
-          gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-        } else {
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }
-        gl_PointSize = pointSize;
-      }
-    `,
-    fragmentShader: `
-      uniform float opacity;
-      void main() {
-        float radius = length(gl_PointCoord - 0.5) * 2.0;
-        float alpha = (1.0 - smoothstep(0.32, 1.0, radius)) * opacity;
-        gl_FragColor = vec4(0.26, 0.59, 0.77, alpha);
-      }
-    `,
-  });
+  const material = createCityDotMaterial(true);
   function mesh(start: number, count: number, bounds: THREE.Sphere) {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", positions);
@@ -80,9 +58,8 @@ export function createCityPoints(
     update(camera: THREE.PerspectiveCamera, zoom: number) {
       projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
       frustum.setFromProjectionMatrix(projection);
-      material.uniforms.pointSize.value = pixelRatio * (zoom < worldDrawZoom ? 1.6 : 2.5);
-      material.uniforms.opacity.value = zoom < worldDrawZoom ? 0.54 : 0.66;
-      world.visible = zoom < worldDrawZoom;
+      styleCityDots(material, pixelRatio, zoom);
+      world.visible = zoom < CASUAL_DETAIL_ZOOM;
       const visible = world.visible ? [] : tiles.filter(({ bounds }) =>
         bounds.center.dot(camera.position) > 0 && frustum.intersectsSphere(bounds));
       const nextTiles = new Set(visible);

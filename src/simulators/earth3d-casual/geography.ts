@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
 import { LineMaterial } from "three/addons/lines/LineMaterial.js";
+import { CASUAL_DETAIL_ZOOM } from "../earth-casual/settings";
 import { geographicToCartesian as importedCoordinates } from "../earth2d3d/globe/coordinates/geographicCoordinates";
 
 // This camera looks at the globe from outside with geographic east on the right.
@@ -17,7 +18,7 @@ interface Region {
   length: number;
 }
 
-interface SurfaceData {
+export interface SurfaceData {
   vertices: Float32Array;
   faces: Uint32Array;
   coast: Float32Array;
@@ -39,7 +40,7 @@ export async function loadGeography(signal: AbortSignal) {
   return { regions, overview };
 }
 
-function decodeSurface(buffer: ArrayBuffer, offset = 0): SurfaceData {
+export function decodeSurface(buffer: ArrayBuffer, offset = 0, projection: "globe" | "flat" = "globe"): SurfaceData {
   const [vertexCount, faceCount, coastCount] = new Uint32Array(buffer, offset, 3);
   const coordinates = new Int32Array(buffer, offset + 12, vertexCount * 2);
   const faces = new Uint32Array(buffer, offset + 12 + coordinates.byteLength, faceCount);
@@ -47,19 +48,24 @@ function decodeSurface(buffer: ArrayBuffer, offset = 0): SurfaceData {
   const vertices = new Float32Array(vertexCount * 3);
   const coast = new Float32Array(coastCount * 3);
   for (let i = 0; i < vertexCount; i++) {
-    geographicToCartesian({
-      longitude: coordinates[2 * i] / 100000,
-      latitude: coordinates[2 * i + 1] / 100000,
-    }, 1.0008).toArray(vertices, i * 3);
+    const longitude = coordinates[2 * i] / 100000;
+    const latitude = coordinates[2 * i + 1] / 100000;
+    if (projection === "flat") {
+      vertices[i * 3] = longitude;
+      vertices[i * 3 + 1] = latitude;
+    } else {
+      geographicToCartesian({ longitude, latitude }, 1.0008).toArray(vertices, i * 3);
+    }
   }
+  const coastScale = projection === "globe" ? 1.00022 : 1;
   for (let i = 0; i < shoreline.length; i++) {
     const vertex = shoreline[i] * 3;
-    for (let axis = 0; axis < 3; axis++) coast[i * 3 + axis] = vertices[vertex + axis] * 1.00022;
+    for (let axis = 0; axis < 3; axis++) coast[i * 3 + axis] = vertices[vertex + axis] * coastScale;
   }
   return { vertices, faces, coast };
 }
 
-function mergeSurfaces(surfaces: SurfaceData[]): SurfaceData {
+export function mergeSurfaces(surfaces: SurfaceData[]): SurfaceData {
   const vertices = new Float32Array(surfaces.reduce((sum, item) => sum + item.vertices.length, 0));
   const faces = new Uint32Array(surfaces.reduce((sum, item) => sum + item.faces.length, 0));
   const coast = new Float32Array(surfaces.reduce((sum, item) => sum + item.coast.length, 0));
@@ -143,7 +149,7 @@ export function createGeography(
     update(camera: THREE.PerspectiveCamera, zoom: number) {
       projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
       frustum.setFromProjectionMatrix(projection);
-      wanted = zoom < 6 ? [] : tiles
+      wanted = zoom < CASUAL_DETAIL_ZOOM ? [] : tiles
         .filter(({ bound }) => bound.center.dot(camera.position) > 0 && frustum.intersectsSphere(bound))
         .map(({ id }) => id);
       const visible = new Set(wanted);

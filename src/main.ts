@@ -11,6 +11,7 @@ const simulators: (Simulator | { name: string })[] = [
   { name: "Earth2D", load: () => import("./simulators/earth2d") },
   { name: "Earth2D3D", load: () => import("./simulators/earth2d3d") },
   { name: "Earth3D_Casual", load: () => import("./simulators/earth3d-casual") },
+  { name: "Earth_Casual_2D", load: () => import("./simulators/earth-casual-2d") },
 ];
 
 const app = document.querySelector<HTMLElement>("#app");

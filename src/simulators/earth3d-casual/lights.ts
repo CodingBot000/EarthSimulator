@@ -4,7 +4,7 @@ import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
 import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 
-function pointMaterial() {
+export function createLightPointMaterial() {
   return new THREE.ShaderMaterial({
     uniforms: { pixelRatio: { value: 1 } },
     vertexShader: `
@@ -36,7 +36,7 @@ function pointMaterial() {
 }
 
 export function createLights(scene: THREE.Scene) {
-  const material = pointMaterial();
+  const material = createLightPointMaterial();
   const points = new THREE.Points(new THREE.BufferGeometry(), material);
   points.frustumCulled = false;
   points.renderOrder = 3;

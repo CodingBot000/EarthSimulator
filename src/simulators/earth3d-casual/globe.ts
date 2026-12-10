@@ -3,11 +3,11 @@ import { createGeography, geographicToCartesian, type loadGeography } from "./ge
 import { cityLevelAtZoom, createCityCatalog, isCityLevelVisible, type City, type loadCityIndex } from "./cities";
 import { createCityPoints, type loadCityPoints } from "./cityPoints";
 import { createLights } from "./lights";
+import { createConnections } from "../earth-casual/connections";
+import { createCityLabels, type ScreenCity } from "../earth-casual/labels";
+import { CASUAL_KOREA_FOCUS, CASUAL_MAX_ZOOM, CASUAL_REGION_ZOOM } from "../earth-casual/settings";
 
 const WORLD_FOCUS = { latitude: 33, longitude: 124 };
-const KOREA_FOCUS = { latitude: 35.35, longitude: 128 };
-const KOREA_ZOOM = 19;
-const MAX_ZOOM = 24;
 
 export function createGlobe(
   stage: HTMLElement,
@@ -57,16 +57,11 @@ export function createGlobe(
   const catalog = createCityCatalog(cityIndex, invalidate);
   const cityPoints = createCityPoints(scene, cityIndex.points, pointData);
   const lights = createLights(scene);
-  const labels = document.createElement("div");
-  labels.className = "casual-labels";
-  stage.append(labels);
-  const labelNodes = new Map<string, HTMLButtonElement>();
-  const selectedRoutes = new Set<string>();
-  const lit = new Map<string, City>();
-  const visibleCities: { city: City; x: number; y: number }[] = [];
-  const measureLabel = document.createElement("canvas").getContext("2d");
-  if (measureLabel) measureLabel.font = "600 12.5px system-ui";
-  const labelWidths = new WeakMap<City, number>();
+  const connections = createConnections(
+    (from, to, now, arrival) => lights.launch(from.position, to.position, now, arrival), onStatus, invalidate,
+  );
+  const labels = createCityLabels(stage, (city) => connections.queueSelection(Promise.resolve(city)));
+  const visibleCities: ScreenCity[] = [];
   let candidateCount = 0;
   const projected = new THREE.Vector3();
   let width = 1;
@@ -77,67 +72,16 @@ export function createGlobe(
   let longitude = WORLD_FOCUS.longitude;
   let focus: { latitude: number; longitude: number } | undefined;
   let detail: string[] = [];
-  let selected: City | undefined;
-  let lastRoute: { from: string; to: string } | undefined;
-  let finished = 0;
   let frame = 0;
   let disposed = false;
   let previousFrame = 0;
-  let selectionQueue = Promise.resolve();
-
-  function select(city: City) {
-    if (!selected) {
-      selected = city;
-      onStatus(`${city.name}에서 이어갈 도시를 선택하세요.`, finished, city);
-    } else if (selected.id === city.id) {
-      selected = undefined;
-      onStatus("출발 도시를 선택하세요.", finished);
-    } else {
-      const from = selected;
-      const key = [from.id, city.id].sort().join(":");
-      selected = undefined;
-      lit.set(from.id, from);
-      if (selectedRoutes.has(key)) {
-        onStatus("이미 이어진 도시입니다. 다른 연결을 만들어 보세요.", finished);
-      } else {
-        selectedRoutes.add(key);
-        lastRoute = { from: from.id, to: city.id };
-        lights.launch(from.position, city.position, performance.now(), () => {
-          finished++;
-          lit.set(city.id, city);
-          onStatus(selected ? `${selected.name}에서 이어갈 도시를 선택하세요.` : `${city.name}에 빛이 도착했습니다.`, finished, selected ?? city);
-        });
-        onStatus(`${from.name} → ${city.name}에 빛을 보내는 중`, finished, city);
-      }
-    }
-    invalidate();
-  }
-
-  function queueSelection(city: Promise<City | undefined>) {
-    selectionQueue = selectionQueue.then(async () => {
-      const resolved = await city;
-      if (disposed) return;
-      if (resolved) select(resolved);
-      else onStatus("도시 정보를 읽지 못했습니다. 점을 다시 눌러 주세요.", finished, selected);
-    });
-  }
-
-  function labelWidth(city: City) {
-    const cached = labelWidths.get(city);
-    if (cached !== undefined) return cached;
-    const value = Math.ceil(measureLabel?.measureText(city.name).width ?? city.name.length * 12.5) + 6;
-    labelWidths.set(city, value);
-    return value;
-  }
 
   function updateCities() {
     visibleCities.length = 0;
-    const placed: { left: number; right: number; y: number }[] = [];
-    const activeLabels = new Set<string>();
     const level = cityLevelAtZoom(zoom);
     const candidates = catalog.update(camera, level);
     candidateCount = candidates.length;
-    const statusBottom = selected || lit.size ? 96 : 64;
+    const { selected, lit } = connections;
 
     function show(city: City, strength: number) {
       if (!isCityLevelVisible(city.level, level)) return;
@@ -147,46 +91,7 @@ export function createGlobe(
       if (Math.abs(projected.x) >= 1 || Math.abs(projected.y) >= 1) return;
       const x = (projected.x + 1) * width / 2;
       const y = (1 - projected.y) * height / 2;
-      visibleCities.push({ city, x, y });
-
-      if (x < 12 || x > width - 12 || y < 12 || y > height - 40) return;
-      if (y < statusBottom && x < Math.min(344, width - 110)) return;
-      if (y < 192 && x > width - 155) return;
-      if (!strength && zoom < 2 && facing < 2.7) return;
-      const span = labelWidth(city);
-      const positions = [[x + 7, y], [x - span - 7, y]];
-      if (city.islandRepresentative) {
-        positions.push([x + 7, y + 13], [x + 7, y - 13],
-          [x - span - 7, y + 13], [x - span - 7, y - 13],
-          [x - span / 2, y + 20], [x - span / 2, y - 20]);
-      }
-      const anchor = positions.find(([start, baseline]) =>
-        start >= 6 && start + span <= width - 6 && baseline >= 12 && baseline <= height - 40
-        && !(baseline < statusBottom && start < Math.min(344, width - 110))
-        && !(baseline < 192 && start + span > width - 145)
-        && !placed.some((label) => Math.abs(baseline - label.y) < 21
-          && start - 7 < label.right && start + span + 7 > label.left));
-      if (!anchor) return;
-      const [left, baseline] = anchor;
-      activeLabels.add(city.id);
-      placed.push({ left, right: left + span, y: baseline });
-      let label = labelNodes.get(city.id);
-      if (!label) {
-        label = document.createElement("button");
-        label.type = "button";
-        label.className = "casual-city";
-        label.textContent = city.name;
-        label.dataset.cityId = city.id;
-        label.dataset.cityLevel = city.level;
-        label.addEventListener("click", (event) => {
-          if (event.detail === 0) queueSelection(Promise.resolve(city));
-        });
-        labels.append(label);
-        labelNodes.set(city.id, label);
-      }
-      label.dataset.lit = String(strength > 0);
-      label.setAttribute("aria-pressed", String(strength === 2));
-      label.style.transform = `translate(${Math.round(left - 7)}px, ${Math.round(baseline)}px)`;
+      visibleCities.push({ city, x, y, strength, labelHidden: !strength && zoom < 2 && facing < 2.7 });
     }
 
     if (selected) show(selected, 2);
@@ -198,11 +103,7 @@ export function createGlobe(
     for (const city of ordered) {
       if (city.id !== selected?.id && !lit.has(city.id)) show(city, 0);
     }
-    for (const [id, label] of labelNodes) {
-      if (activeLabels.has(id)) continue;
-      label.remove();
-      labelNodes.delete(id);
-    }
+    labels.update(visibleCities, width, height, Boolean(selected || lit.size));
   }
 
   function draw(now: number) {
@@ -237,7 +138,7 @@ export function createGlobe(
     const flying = lights.update(now);
     cityPoints.update(camera, zoom);
     updateCities();
-    lights.showCities(selected, lit);
+    lights.showCities(connections.selected, connections.lit);
     onDetailError(geography.hasFailedDetail() || catalog.hasFailedDetail());
     renderer.render(scene, camera);
     previousFrame = zoomAnimating || focus || flying ? now : 0;
@@ -261,7 +162,7 @@ export function createGlobe(
   }
 
   function setZoom(value: number) {
-    targetZoom = THREE.MathUtils.clamp(value, 1, MAX_ZOOM);
+    targetZoom = THREE.MathUtils.clamp(value, 1, CASUAL_MAX_ZOOM);
     invalidate();
   }
 
@@ -326,7 +227,7 @@ export function createGlobe(
     pinch = 0;
     if (event.type !== "pointerup" || pointers.size || moved) return;
     if (tappedLabel) {
-      queueSelection(Promise.resolve(tappedLabel));
+      connections.queueSelection(Promise.resolve(tappedLabel));
       return;
     }
     const bounds = canvas.getBoundingClientRect();
@@ -334,7 +235,7 @@ export function createGlobe(
       event.clientX - bounds.x, event.clientY - bounds.y, width, height,
       event.pointerType === "touch" ? 21 : 15, camera,
     );
-    if (target) queueSelection(catalog.resolve(target));
+    if (target) connections.queueSelection(catalog.resolve(target));
   }
 
   function lost(event: Event) {
@@ -355,7 +256,7 @@ export function createGlobe(
 
   return {
     zoomBy(multiplier: number) { setZoom(targetZoom * multiplier); },
-    showRegion() { focus = KOREA_FOCUS; setZoom(KOREA_ZOOM); },
+    showRegion() { focus = CASUAL_KOREA_FOCUS; setZoom(CASUAL_REGION_ZOOM); },
     showWorld() { focus = WORLD_FOCUS; setZoom(1); },
     retryDetail() {
       geography.retryDetail();
@@ -363,11 +264,10 @@ export function createGlobe(
     },
     readState: () => ({
       zoom, latitude, longitude, detail,
-      selected: selected?.id ?? null,
-      lastRoute, finished, active: selectedRoutes.size - finished,
+      ...connections.readState(),
       drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles,
       candidateCount, cityLevel: cityLevelAtZoom(zoom), ...cityPoints.readState(),
-      labels: [...labelNodes].map(([id, label]) => ({ id, level: label.dataset.cityLevel })),
+      labels: labels.readState(),
       visibleCities: visibleCities.map(({ city, x, y }) => ({ id: city.id, name: city.name, level: city.level, x, y })),
     }),
     dispose() {
@@ -388,7 +288,8 @@ export function createGlobe(
       renderer.dispose();
       renderer.forceContextLoss();
       canvas.remove();
-      labels.remove();
+      labels.dispose();
+      connections.dispose();
     },
   };
 }

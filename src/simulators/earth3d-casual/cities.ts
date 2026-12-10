@@ -39,6 +39,8 @@ export interface City {
   population: number;
   mapRank: number;
   position: THREE.Vector3;
+  longitude: number;
+  latitude: number;
   country: string;
   residentPopulation?: number;
   islandRepresentative: boolean;
@@ -68,7 +70,7 @@ function decodeCities(rows: CityRow[]): City[] {
   return rows.map((row) => {
     const [id, name, longitude, latitude, level, population, mapRank, geonameId, country] = row;
     return {
-      id, geonameId, name, level, population, mapRank: mapRank ?? 99, country,
+      id, geonameId, name, level, population, mapRank: mapRank ?? 99, country, longitude, latitude,
       residentPopulation: row[15] ?? undefined,
       islandRepresentative: row[16] ?? false,
       islandAreaKm2: row[17] ?? 0,
@@ -87,7 +89,7 @@ function cityOrder(a: City, b: City) {
 export function cityTileBounds(key: string, size: number) {
   const [west, south] = key.split("_").map(Number);
   return {
-    west, south,
+    west, south, size,
     bounds: new THREE.Sphere(
       geographicToCartesian({ latitude: south + size / 2, longitude: west + size / 2 }, 1.002),
       THREE.MathUtils.degToRad(size) * 0.73,
@@ -151,36 +153,42 @@ export function createCityCatalog(index: CityIndex, invalidate: () => void) {
     return result;
   }
 
+  type Tile = ReturnType<typeof tileBounds>[number];
+
+  function updateForRegion(level: CityLevel, intersects: (tile: Tile) => boolean) {
+    const wanted = [
+      ...(level !== "1" ? regional.filter(intersects) : []),
+      ...(level === "4" ? local.filter(intersects) : []),
+    ].map(({ url }) => url);
+    visibleTiles = new Set(wanted);
+    for (const [url, request] of pending) {
+      if (visibleTiles.has(url) || request.selection) continue;
+      request.controller.abort();
+      pending.delete(url);
+    }
+    for (const url of failed) if (!visibleTiles.has(url)) failed.delete(url);
+    for (const url of wanted) {
+      if (!loaded.has(url) && !pending.has(url) && !failed.has(url)) void requestTile(url);
+    }
+
+    const nextReady = wanted.filter((url) => loaded.has(url));
+    if (nextReady.length !== readyTiles.length || nextReady.some((url, i) => url !== readyTiles[i])) {
+      readyTiles = nextReady;
+      visible = [...overview, ...readyTiles.flatMap((url) => loaded.get(url)!)].sort(cityOrder);
+    }
+    for (const url of loaded.keys()) {
+      if (loaded.size <= 64) break;
+      if (!visibleTiles.has(url)) loaded.delete(url);
+    }
+    return visible;
+  }
+
   return {
+    updateForRegion,
     update(camera: THREE.PerspectiveCamera, level: CityLevel) {
       frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-      const intersects = ({ bounds }: { bounds: THREE.Sphere }) =>
-        bounds.center.dot(camera.position) > 0 && frustum.intersectsSphere(bounds);
-      const wanted = [
-        ...(level !== "1" ? regional.filter(intersects) : []),
-        ...(level === "4" ? local.filter(intersects) : []),
-      ].map(({ url }) => url);
-      visibleTiles = new Set(wanted);
-      for (const [url, request] of pending) {
-        if (visibleTiles.has(url) || request.selection) continue;
-        request.controller.abort();
-        pending.delete(url);
-      }
-      for (const url of failed) if (!visibleTiles.has(url)) failed.delete(url);
-      for (const url of wanted) {
-        if (!loaded.has(url) && !pending.has(url) && !failed.has(url)) void requestTile(url);
-      }
-
-      const nextReady = wanted.filter((url) => loaded.has(url));
-      if (nextReady.length !== readyTiles.length || nextReady.some((url, i) => url !== readyTiles[i])) {
-        readyTiles = nextReady;
-        visible = [...overview, ...readyTiles.flatMap((url) => loaded.get(url)!)].sort(cityOrder);
-      }
-      for (const url of loaded.keys()) {
-        if (loaded.size <= 64) break;
-        if (!visibleTiles.has(url)) loaded.delete(url);
-      }
-      return visible;
+      return updateForRegion(level, ({ bounds }) =>
+        bounds.center.dot(camera.position) > 0 && frustum.intersectsSphere(bounds));
     },
     async resolve({ geonameId, group, west, south }: CityPointTarget) {
       if (group === 0) return worldById.get(geonameId);
