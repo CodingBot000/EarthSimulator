@@ -175,3 +175,106 @@
   .casual-status { max-width: calc(100% - 8rem); gap: 0.55rem; }
   .casual-status p { font-size: 0.75rem; }
 }
+
+.casual-city-picker {
+  box-sizing: border-box;
+  width: min(28rem, calc(100% - 2rem));
+  max-height: min(34rem, calc(100dvh - 2rem));
+  padding: 1rem;
+  overflow: hidden;
+  border: 1px solid #40576d;
+  border-radius: 1rem;
+  background: #142238;
+  color: #edf2fc;
+  box-shadow: 0 1rem 3rem #060c18a6;
+}
+
+.casual-city-picker[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.casual-city-picker::backdrop {
+  background: #060c18aa;
+}
+
+.casual-city-picker header,
+.casual-picker-actions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.casual-city-picker h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.casual-city-picker p {
+  margin: 0.35rem 0 0.8rem;
+  min-height: 1.25rem;
+  color: #aebfd2;
+  font-size: 0.85rem;
+}
+
+.casual-city-picker ul {
+  min-height: 0;
+  margin: 0;
+  padding: 0.2rem 0.25rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+
+.casual-city-picker li + li {
+  margin-top: 0.35rem;
+}
+
+.casual-city-picker button {
+  min-height: 44px;
+  border: 1px solid #40576d;
+  border-radius: 0.6rem;
+  background: #1d2e47;
+  color: inherit;
+  cursor: pointer;
+}
+
+.casual-city-picker button:hover,
+.casual-city-picker button:focus-visible {
+  border-color: #a6f7d9;
+}
+
+.casual-city-picker button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.casual-city-picker li button {
+  display: grid;
+  width: 100%;
+  gap: 0.2rem;
+  justify-items: start;
+  padding: 0.55rem 0.8rem;
+  text-align: left;
+}
+
+.casual-city-picker li span {
+  color: #aebfd2;
+  font-size: 0.78rem;
+}
+
+.casual-picker-actions:has(button:not([hidden])) {
+  padding-top: 0.65rem;
+}
+
+.casual-picker-actions [data-retry] {
+  margin-right: auto;
+}
+
+@media (max-width: 38rem) {
+  .casual-city-picker {
+    margin: auto auto max(0.75rem, env(safe-area-inset-bottom));
+    max-height: min(28rem, calc(100dvh - 2rem));
+  }
+}

@@ -54,6 +54,10 @@ export interface CityPointTarget {
   south: number;
 }
 
+export interface CityPointHit extends CityPointTarget {
+  distanceSquared: number;
+}
+
 export function cityLevelAtZoom(zoom: number): CityLevel {
   return displayLevels.findLast((level) => zoom >= minimumZoom[level]) ?? "1";
 }

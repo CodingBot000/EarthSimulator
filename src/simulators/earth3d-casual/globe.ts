@@ -1,8 +1,9 @@
 import * as THREE from "three";
 import { createGeography, geographicToCartesian, type loadGeography } from "./geography";
-import { cityLevelAtZoom, createCityCatalog, isCityLevelVisible, type City, type loadCityIndex } from "./cities";
+import { cityDescription, cityLevelAtZoom, createCityCatalog, isCityLevelVisible, type City, type loadCityIndex } from "./cities";
 import { createCityPoints, type loadCityPoints } from "./cityPoints";
 import { createLights } from "./lights";
+import { createCityPicker } from "../earth-casual/cityPicker";
 import { createConnections } from "../earth-casual/connections";
 import { createCityLabels, type ScreenCity } from "../earth-casual/labels";
 import { CASUAL_KOREA_FOCUS, CASUAL_MAX_ZOOM, CASUAL_REGION_ZOOM } from "../earth-casual/settings";
@@ -61,6 +62,7 @@ export function createGlobe(
     (from, to, now, arrival) => lights.launch(from.position, to.position, now, arrival), onStatus, invalidate,
   );
   const labels = createCityLabels(stage, (city) => connections.queueSelection(Promise.resolve(city)));
+  const picker = createCityPicker(stage, catalog.resolve, connections.queueSelection, (city) => cityDescription(city, cityIndex));
   const visibleCities: ScreenCity[] = [];
   let candidateCount = 0;
   const projected = new THREE.Vector3();
@@ -231,11 +233,10 @@ export function createGlobe(
       return;
     }
     const bounds = canvas.getBoundingClientRect();
-    const target = cityPoints.pick(
+    picker.pick(cityPoints.pick(
       event.clientX - bounds.x, event.clientY - bounds.y, width, height,
       event.pointerType === "touch" ? 21 : 15, camera,
-    );
-    if (target) connections.queueSelection(catalog.resolve(target));
+    ));
   }
 
   function lost(event: Event) {
@@ -289,6 +290,7 @@ export function createGlobe(
       renderer.forceContextLoss();
       canvas.remove();
       labels.dispose();
+      picker.dispose();
       connections.dispose();
     },
   };

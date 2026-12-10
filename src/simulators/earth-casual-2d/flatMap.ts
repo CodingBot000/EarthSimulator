@@ -1,7 +1,8 @@
 import * as THREE from "three";
-import { cityLevelAtZoom, createCityCatalog, isCityLevelVisible, type City, type loadCityIndex } from "../earth3d-casual/cities";
+import { cityDescription, cityLevelAtZoom, createCityCatalog, isCityLevelVisible, type City, type loadCityIndex } from "../earth3d-casual/cities";
 import type { loadCityPoints } from "../earth3d-casual/cityPoints";
 import type { loadGeography } from "../earth3d-casual/geography";
+import { createCityPicker } from "../earth-casual/cityPicker";
 import { createConnections } from "../earth-casual/connections";
 import { createCityLabels, type ScreenCity } from "../earth-casual/labels";
 import { CASUAL_KOREA_FOCUS, CASUAL_MAX_ZOOM, CASUAL_REGION_ZOOM } from "../earth-casual/settings";
@@ -36,6 +37,7 @@ export function createFlatMap(
   const lights = createFlatLights(scene);
   const connections = createConnections(lights.launch, onStatus, invalidate);
   const labels = createCityLabels(stage, (city) => connections.queueSelection(Promise.resolve(city)));
+  const picker = createCityPicker(stage, catalog.resolve, connections.queueSelection, (city) => cityDescription(city, cityIndex));
   const visibleCities: ScreenCity[] = [];
 
   let width = 1;
@@ -225,8 +227,7 @@ export function createFlatMap(
       return;
     }
     const { x, y } = pointerPosition(event);
-    const target = cityPoints.pick(view, x, y, event.pointerType === "touch" ? 21 : 15);
-    if (target) connections.queueSelection(catalog.resolve(target));
+    picker.pick(cityPoints.pick(view, x, y, event.pointerType === "touch" ? 21 : 15));
   }
 
   function contextLost(event: Event) {
@@ -278,6 +279,7 @@ export function createFlatMap(
       cityPoints.dispose();
       lights.dispose();
       labels.dispose();
+      picker.dispose();
       connections.dispose();
       canvas.removeEventListener("webglcontextlost", contextLost);
       renderer.dispose();

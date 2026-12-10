@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { createCityDotMaterial, styleCityDots } from "../earth-casual/dotMaterial";
 import { CASUAL_DETAIL_ZOOM } from "../earth-casual/settings";
-import type { CityPointIndex, CityPointTarget } from "../earth3d-casual/cities";
+import type { CityPointHit, CityPointIndex } from "../earth3d-casual/cities";
 import type { loadCityPoints } from "../earth3d-casual/cityPoints";
 import { longitudeNear, seesWorld, tileShift, worldShifts, type FlatView } from "./projection";
 
@@ -72,8 +72,8 @@ export function createFlatPoints(
       const lon = view.longitude + (x - view.width / 2) / view.scale;
       const lat = view.latitude - (y - view.height / 2) / view.scale;
       const limit = radius / view.scale;
-      let bestDistance = limit * limit;
-      let target: CityPointTarget | undefined;
+      const limitSquared = limit * limit;
+      const hits: CityPointHit[] = [];
       for (const tile of tiles) {
         if (lat + limit < tile.south || lat - limit > tile.south + 5) continue;
         const center = tile.west + 2.5;
@@ -82,13 +82,13 @@ export function createFlatPoints(
         for (let i = tile.start; i < tile.start + tile.count; i++) {
           const dx = flat[i * 3] + near - lon;
           const dy = flat[i * 3 + 1] - lat;
-          const distance = dx * dx + dy * dy;
-          if (distance >= bestDistance) continue;
-          bestDistance = distance;
-          target = { geonameId: data.ids[i] & 0x3fffffff, group: data.ids[i] >>> 30, west: tile.west, south: tile.south };
+          const distanceSquared = dx * dx + dy * dy;
+          if (distanceSquared >= limitSquared) continue;
+          hits.push({ geonameId: data.ids[i] & 0x3fffffff, group: data.ids[i] >>> 30,
+            west: tile.west, south: tile.south, distanceSquared });
         }
       }
-      return target;
+      return hits;
     },
     readState: () => ({ cityPointCount: index.count, submittedPointCount: submitted }),
     dispose() {

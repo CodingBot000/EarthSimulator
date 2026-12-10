@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { cityTileBounds, type CityPointIndex, type CityPointTarget } from "./cities";
+import { cityTileBounds, type CityPointHit, type CityPointIndex } from "./cities";
 import { fetchAsset } from "./geography";
 import { createCityDotMaterial, styleCityDots } from "../earth-casual/dotMaterial";
 import { CASUAL_DETAIL_ZOOM } from "../earth-casual/settings";
@@ -80,8 +80,8 @@ export function createCityPoints(
       raycaster.setFromCamera(pointer, camera);
       const worldTolerance = 2 * radius * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)
         * (camera.position.length() + 1.002) / (height * camera.zoom);
-      let bestDistance = radius * radius;
-      let target: CityPointTarget | undefined;
+      const limitSquared = radius * radius;
+      const hits: CityPointHit[] = [];
       for (const tile of tiles) {
         if (tile.bounds.center.dot(camera.position) <= 0) continue;
         if (raycaster.ray.distanceSqToPoint(tile.bounds.center) > (tile.bounds.radius + worldTolerance) ** 2) continue;
@@ -92,13 +92,13 @@ export function createCityPoints(
           if (Math.abs(point.x) > 1 || Math.abs(point.y) > 1) continue;
           const dx = (point.x + 1) * width / 2 - x;
           const dy = (1 - point.y) * height / 2 - y;
-          const distance = dx * dx + dy * dy;
-          if (distance >= bestDistance) continue;
-          bestDistance = distance;
-          target = { geonameId: data.ids[i] & 0x3fffffff, group: data.ids[i] >>> 30, west: tile.west, south: tile.south };
+          const distanceSquared = dx * dx + dy * dy;
+          if (distanceSquared >= limitSquared) continue;
+          hits.push({ geonameId: data.ids[i] & 0x3fffffff, group: data.ids[i] >>> 30,
+            west: tile.west, south: tile.south, distanceSquared });
         }
       }
-      return target;
+      return hits;
     },
     readState: () => ({
       cityPointCount: index.count,
